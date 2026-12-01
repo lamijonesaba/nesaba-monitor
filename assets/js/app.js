@@ -103,7 +103,7 @@
       const bnav = (m) => `<a class="bnav ${active === m[0] ? 'active' : ''}" href="#/${m[0]}">${UI().icon(m[2])}<span>${m[1]}</span></a>`;
 
       document.getElementById('app').innerHTML = `
-      <div class="demo-banner">MODE DEMO — data contoh tersimpan di browser Anda (localStorage). Aman untuk eksperimen.</div>
+      <div class="demo-banner">MODE DEMO — data contoh tersimpan di browser Anda (localStorage).</div>
       <div class="shell">
         <aside class="sidebar">
           <div class="brand">

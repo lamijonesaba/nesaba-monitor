@@ -1,6 +1,8 @@
 # WakaMonitor — SMK NESABA (demo client-side)
 
-Tiruan **client-side** dari aplikasi monitoring KBM *WakaMonitor*: satu halaman statis yang berjalan sepenuhnya di browser — tanpa server, tanpa database, tanpa biaya. Cocok di-host gratis di **GitHub Pages**.
+Tiruan **client-side** dari aplikasi monitoring KBM *WakaMonitor*: satu halaman statis yang berjalan sepenuhnya di browser — tanpa server, tanpa database, tanpa biaya. Di-host gratis di **GitHub Pages**.
+
+**Live:** https://lamijonesaba.github.io/nesaba-monitor/
 
 > Aplikasi asli yang menjadi acuan memakai FastAPI + SQLite di server. Versi ini menulis ulang alurnya ke HTML/CSS/JS murni: data contoh disimpan di `localStorage`, ekspor Excel/PDF dibuat di browser.
 
