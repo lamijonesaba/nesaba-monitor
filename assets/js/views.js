@@ -99,9 +99,7 @@
           <div class="card">
             <div class="card-head"><h3>${u.role === 'WAKA' ? 'Tren Laporan 14 Hari' : 'Volume Laporan Masuk (Minggu Ini)'}</h3>
               <span class="badge ok">live</span></div>
-            <div class="card-body"><div class="chart-box"><canvas id="dashChart"></canvas></div>
-              <div class="legend" style="margin-top:10px"><span><i style="background:#8b5cf6"></i>Jumlah laporan</span></div>
-            </div>
+            <div class="card-body"><div class="chart-box"><canvas id="dashChart"></canvas></div></div>
           </div>
           <div class="card">
             <div class="card-head"><h3>Aktivitas Terbaru</h3><a class="tiny" style="color:var(--p600);font-weight:800" href="#/laporan">Semua →</a></div>
@@ -147,8 +145,10 @@
           data: {
             labels: order,
             datasets: [{
+              label: 'Jumlah laporan',
               data: values, borderRadius: 8, maxBarThickness: 34,
-              backgroundColor: values.map((v, i) => (i === values.indexOf(Math.max(...values)) ? '#7c3aed' : 'rgba(139,92,246,.35)'))
+              backgroundColor: 'rgba(124,58,237,.85)',
+              hoverBackgroundColor: '#6d28d9'
             }]
           }
         });

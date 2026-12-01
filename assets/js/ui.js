@@ -93,14 +93,13 @@
       const isDark = document.documentElement.classList.contains('dark');
       const grid = isDark ? 'rgba(148,163,184,.15)' : 'rgba(100,116,139,.14)';
       const tick = isDark ? '#94a3b8' : '#64748b';
-      const base = {
+      const baseOptions = {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: isDark ? '#0f172a' : '#0f172a',
-            padding: 10, cornerRadius: 10, displayColors: false,
+            backgroundColor: '#0f172a', padding: 10, cornerRadius: 10, displayColors: false,
             titleFont: { size: 11 }, bodyFont: { size: 11 }
           }
         },
@@ -109,7 +108,14 @@
           y: { beginAtZero: true, grid: { color: grid }, border: { display: false }, ticks: { color: tick, font: { size: 10 }, precision: 0 } }
         }
       };
-      UI._charts[canvasId] = new Chart(c.getContext('2d'), Object.assign(base, config));
+      /* gabung options dalam: options.plugins & options.scales */
+      const opts = Object.assign({}, baseOptions);
+      if (config.options) {
+        opts.plugins = Object.assign({}, baseOptions.plugins, config.options.plugins || {});
+        opts.scales = Object.assign({}, baseOptions.scales, config.options.scales || {});
+        Object.keys(config.options).forEach((k) => { if (k !== 'plugins' && k !== 'scales') opts[k] = config.options[k]; });
+      }
+      UI._charts[canvasId] = new Chart(c.getContext('2d'), { type: config.type, data: config.data, options: opts });
       return UI._charts[canvasId];
     },
     destroyCharts() {
