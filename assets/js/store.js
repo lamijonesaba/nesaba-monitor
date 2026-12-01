@@ -166,7 +166,7 @@
       chosen.forEach((s) => {
         const p = PERIODE[s.period - 1];
         const subj = subjects.find((m) => m.id === s.subjectId);
-        const ket = pick([100, 100, 100, 100, 100, 100, 100, 75, 50, 25]);
+        const ket = pick([100, 100, 100, 100, 100, 100, 100, 75, 50, 25, 0]);
         const menit = ket === 100 ? 0 : ket === 75 ? int(3, 7) : ket === 50 ? int(10, 18) : int(20, 30);
         const [hh, mm] = p.mulai.split(':').map(Number);
         const arrival = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm + menit);
@@ -182,7 +182,9 @@
           attendance: ket,
           arrival: `${String(arrival.getHours()).padStart(2, '0')}:${String(arrival.getMinutes()).padStart(2, '0')}`,
           agenda: pick(AGENDA),
-          journal: pick(JURNAL),
+          journal: ket >= 100
+            ? pick(['KBM berjalan tertib, siswa aktif bertanya.', 'Guru hadir tepat waktu, materi tersampaikan penuh.', 'Siswa antusias pada sesi praktik.'])
+            : pick(['Guru datang terlambat, materi tetap tersampaikan.', 'Beberapa siswa belum membawa buku paket.', 'Kelas cukup ramai di awal, dapat dikondisikan kembali.', 'Beberapa siswa izin mengikuti lomba sekolah.']),
           s: int(0, 4), i: int(0, 3), a: int(0, 3),
           reporterId: reporter ? reporter.id : null,
           createdAt: d.getTime() + s.period

@@ -562,6 +562,7 @@
           <div class="card"><div class="card-head"><h3>Tren Volume Laporan</h3></div><div class="card-body"><div class="chart-box"><canvas id="ch-trend"></canvas></div></div></div>
         </div>
 
+        <div class="tiny muted">Keterangan: <b>S</b> = Sakit · <b>I</b> = Izin · <b>A</b> = Alpha</div>
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th>Waktu & Kelas</th><th>Mapel & Guru</th><th>Status & Jam</th><th>Materi</th><th>S/I/A</th>${state.user.role === 'ADMIN' ? '<th style="text-align:right">Aksi</th>' : ''}</tr></thead>
