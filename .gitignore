@@ -1,0 +1,4 @@
+# tidak ada build step; hanya sisa alat lokal
+.DS_Store
+Thumbs.db
+*.log
