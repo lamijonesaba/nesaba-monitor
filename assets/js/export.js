@@ -8,6 +8,11 @@
   const U = () => window.DB_UTIL;
   const DB = () => window.DB;
 
+  /* nama file aman: pertahankan huruf, angka, spasi→_, tanda hubung */
+  function safe(s) {
+    return String(s).replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  }
+
   function todaySlug() {
     const d = new Date();
     const p = (n) => String(n).padStart(2, '0');
@@ -103,14 +108,14 @@
       { wch: 8 }, { wch: 13 }, { wch: 15 }, { wch: 7 }, { wch: 7 }, { wch: 7 },
       { wch: 46 }, { wch: 46 }, { wch: 20 }
     ];
-    wsDetail['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { c: 0, r: 0 }, e: { c: 14, r: detail.length } }) };
+    if (detail.length) wsDetail['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { c: 0, r: 0 }, e: { c: 14, r: detail.length } }) };
     XLSX.utils.book_append_sheet(wb, wsDetail, 'Laporan');
 
     const wsRekap = XLSX.utils.json_to_sheet(rekapKelas(reports));
     wsRekap['!cols'] = [{ wch: 10 }, { wch: 10 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 22 }];
     XLSX.utils.book_append_sheet(wb, wsRekap, 'Rekap Kelas');
 
-    XLSX.writeFile(wb, `Laporan_${(s.schoolName || 'Sekolah').replace(/[^A-Za-z0-9]+/g, '_')}_${todaySlug()}.xlsx`);
+    XLSX.writeFile(wb, `Laporan_${safe(s.schoolName || 'Sekolah')}_${todaySlug()}.xlsx`);
   }
 
   function jurnalExcel({ kelas, reports }) {
@@ -139,11 +144,11 @@
     wsTot['!cols'] = [{ wch: 22 }, { wch: 12 }];
     XLSX.utils.book_append_sheet(wb, wsTot, 'Rekap');
 
-    XLSX.writeFile(wb, `Jurnal_Kelas_${(kelas ? kelas.name : 'Semua').replace(/[^A-Za-z0-9]+/g, '_')}.xlsx`);
+    XLSX.writeFile(wb, `Jurnal_Kelas_${safe(kelas ? kelas.name : 'Semua')}.xlsx`);
   }
 
   /* ---------------- PDF ---------------- */
-  function pdf({ reports, meta, judul = 'LAPORAN KEGIATAN BELAJAR MENGAJAR' }) {
+  function pdf({ reports, meta, judul = 'LAPORAN KEGIATAN BELAJAR MENGAJAR', filename }) {
     const { jsPDF } = window.jspdf;
     const s = DB().data.settings;
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -217,14 +222,16 @@
     doc.setFont('helvetica', 'normal');
     doc.text(`NIP. ${s.wakaNip || '-'}`, W - 78, y + 27);
 
-    doc.save(`Laporan_${(s.schoolName || 'Sekolah').replace(/[^A-Za-z0-9]+/g, '_')}_${todaySlug()}.pdf`);
+    doc.save(filename || `Laporan_${safe(s.schoolName || 'Sekolah')}_${todaySlug()}.pdf`);
   }
 
   function jurnalPdf({ kelas, reports }) {
+    const nama = safe(kelas ? kelas.name : 'Semua');
     return pdf({
       reports,
       meta: { preset: 'custom', classId: kelas ? kelas.id : 'all', teacherId: 'all', jumlah: reports.length },
-      judul: `JURNAL KELAS ${kelas ? kelas.name : 'SEMUA KELAS'}`
+      judul: `JURNAL KELAS ${kelas ? kelas.name : 'SEMUA KELAS'}`,
+      filename: `Jurnal_Kelas_${nama}_${todaySlug()}.pdf`
     });
   }
 

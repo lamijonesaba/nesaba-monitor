@@ -74,7 +74,8 @@
       } else if (u.role === 'GURU') {
         const mine = DB().reportsForTeacher(u.id);
         const avg = mine.length ? Math.round(mine.reduce((a, r) => a + r.attendance, 0) / mine.length) : 0;
-        kpis = kpi(mine.length, 'Laporan Diterima') + kpi(avg + '%', 'Rata-rata Kehadiran') + kpi(mine.length, 'Jurnal Siswa');
+        const kelasDiampu = new Set(mine.map((r) => r.classId)).size;
+        kpis = kpi(mine.length, 'Laporan Diterima') + kpi(avg + '%', 'Rata-rata Kehadiran') + kpi(kelasDiampu, 'Kelas Diampu');
       } else {
         const mine = DB().data.reports.filter((r) => r.reporterId === u.id);
         const penuh = mine.filter((r) => r.attendance >= 100).length;
@@ -177,7 +178,7 @@
         const badge = { ADMIN: 'badge danger', WAKA: 'badge warn', GURU: 'badge info', SISWA: 'badge' }[u.role];
         return `<tr>
           <td><div class="user-cell">${window.UI.avatar(u.name, 'avatar-sm')}
-            <div style="min-width:0"><div class="cell-main">${esc(u.name)}</div><div class="cell-sub">${esc(u.email)}</div></div></div></td>
+            <div style="min-width:0"><div class="cell-main" title="${esc(u.name)}">${esc(u.name)}</div><div class="cell-sub" title="${esc(u.email)}">${esc(u.email)}</div></div></div></td>
           <td><span class="${badge}">${u.role}</span></td>
           <td class="muted">${esc(u.role === 'SISWA' ? kelasName(u.classId) : (u.code || '—'))}</td>
           <td><div class="actions">
@@ -238,7 +239,20 @@
       const app = document.getElementById('view');
       app.querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', () => { UserState.role = b.dataset.role; UserState.page = 1; window.APP.render(); }));
       const q = app.querySelector('#q-user');
-      q.addEventListener('input', () => { UserState.q = q.value; UserState.page = 1; window.APP.render(); });
+      let typing = null;
+      q.addEventListener('input', () => {
+        UserState.q = q.value;
+        UserState.page = 1;
+        Users._refocus = true;
+        clearTimeout(typing);
+        typing = setTimeout(() => window.APP.render(), 180);
+      });
+      /* kembalikan fokus + caret setelah re-render, supaya mengetik tidak terputus */
+      if (Users._refocus) {
+        Users._refocus = false;
+        q.focus();
+        try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) {}
+      }
       app.querySelector('#per-user').addEventListener('change', (e) => { UserState.per = +e.target.value; UserState.page = 1; window.APP.render(); });
       app.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => {
         UserState.page += b.dataset.page === 'next' ? 1 : -1; window.APP.render();
@@ -247,7 +261,11 @@
       app.querySelectorAll('[data-edit-user]').forEach((b) => b.addEventListener('click', () => Users.form(b.dataset.editUser)));
       app.querySelectorAll('[data-del-user]').forEach((b) => b.addEventListener('click', () => {
         const u = DB().user(b.dataset.delUser);
+        if (!u) return;
+        if (u.id === window.APP.user.id) return window.UI.toast('Tidak bisa menghapus akun yang sedang dipakai');
         if (!window.UI.confirm(`Hapus akun ${u.name}?`)) return;
+        /* lepaskan referensi agar laporan tidak menunjuk pengguna yang hilang */
+        DB().data.reports.forEach((r) => { if (r.reporterId === u.id) r.reporterId = null; });
         DB().remove('users', u.id); window.UI.toast('Pengguna dihapus'); window.APP.render();
       }));
     },
@@ -275,7 +293,11 @@
             const name = el.querySelector('#f-name').value.trim();
             const email = el.querySelector('#f-email').value.trim();
             if (!name || !email) return window.UI.toast('Nama dan email wajib diisi');
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return window.UI.toast('Format email tidak valid');
             const role = el.querySelector('#f-role').value;
+            const bentrok = DB().data.users.find((x) => x.email.toLowerCase() === email.toLowerCase() && (!u || x.id !== u.id));
+            if (bentrok) return window.UI.toast(`Email sudah dipakai ${bentrok.name}`);
+            if (u && u.id === window.APP.user.id && role !== 'ADMIN') return window.UI.toast('Role akun yang sedang dipakai tidak bisa diturunkan');
             const payload = {
               name, email, role,
               password: el.querySelector('#f-pass').value || (u ? u.password : 'demo1234'),
@@ -390,6 +412,12 @@
       app.querySelectorAll('[data-edit-sub]').forEach((b) => b.addEventListener('click', () => Subjects.form(b.dataset.editSub)));
       app.querySelectorAll('[data-del-sub]').forEach((b) => b.addEventListener('click', () => {
         const m = DB().subject(b.dataset.delSub);
+        if (!m) return;
+        const dipakaiLaporan = DB().data.reports.filter((r) => r.subjectId === m.id).length;
+        const dipakaiJadwal = DB().data.schedule.filter((s) => s.subjectId === m.id).length;
+        if (dipakaiLaporan || dipakaiJadwal) {
+          return window.UI.toast(`Tidak bisa dihapus: dipakai ${dipakaiLaporan} laporan & ${dipakaiJadwal} slot jadwal`);
+        }
         if (!window.UI.confirm(`Hapus mapel ${m.name}?`)) return;
         DB().remove('subjects', m.id); window.UI.toast('Mapel dihapus'); window.APP.render();
       }));
@@ -509,15 +537,19 @@
 
   const Reports = {
     reportsFor(state) {
+      const { from, to } = DB().periodBounds(RepState.preset, RepState.start, RepState.end);
+      const inPeriod = (r) => (!from || r.date >= from) && (!to || r.date <= to);
+
       if (state.user.role === 'GURU') {
-        let list = DB().reportsForTeacher(state.user.id);
-        if (RepState.classId !== 'all') list = list.filter((r) => r.classId === RepState.classId);
-        return list;
+        return DB().reportsForTeacher(state.user.id)
+          .filter(inPeriod)
+          .filter((r) => RepState.classId === 'all' || r.classId === RepState.classId);
       }
       if (state.user.role === 'SISWA') {
-        let list = DB().data.reports.filter((r) => r.reporterId === state.user.id);
-        if (RepState.classId !== 'all') list = list.filter((r) => r.classId === RepState.classId);
-        return list;
+        return DB().data.reports
+          .filter((r) => r.reporterId === state.user.id)
+          .filter(inPeriod)
+          .filter((r) => RepState.classId === 'all' || r.classId === RepState.classId);
       }
       return DB().filterReports(RepState);
     },
@@ -632,6 +664,10 @@
         const s = app.querySelector('#f-start'), e = app.querySelector('#f-end');
         if (s) RepState.start = s.value;
         if (e) RepState.end = e.value;
+        if (RepState.start && RepState.end && RepState.start > RepState.end) {
+          const tmp = RepState.start; RepState.start = RepState.end; RepState.end = tmp;
+          window.UI.toast('Rentang tanggal ditukar otomatis');
+        }
         RepState.page = 1; window.APP.render();
       });
       app.querySelector('#f-per').addEventListener('change', (e) => { RepState.per = +e.target.value; RepState.page = 1; window.APP.render(); });
@@ -661,13 +697,16 @@
   /* ============================================================
      JURNAL KELAS
      ============================================================ */
-  const JurState = { classId: 'c1', preset: 'semua' };
+  const JurState = { classId: 'c1', preset: 'semua', page: 1, per: 25 };
 
   const Jurnal = {
     html(state) {
       const list = DB().data.reports.filter((r) => (JurState.classId === 'all' || r.classId === JurState.classId));
       const tot = list.reduce((a, r) => ({ s: a.s + r.s, i: a.i + r.i, a: a.a + r.a }), { s: 0, i: 0, a: 0 });
-      const rows = list.slice(0, 40).map((r) => `<tr>
+      const pages = Math.max(1, Math.ceil(list.length / JurState.per));
+      if (JurState.page > pages) JurState.page = pages;
+      const mulai = (JurState.page - 1) * JurState.per;
+      const rows = list.slice(mulai, mulai + JurState.per).map((r) => `<tr>
         <td><div class="cell-main">${esc(U().fmtTanggal(r.date))}</div><div class="cell-sub">${esc(guruName(r.teacherId))} · ${esc(mapelName(r.subjectId))}</div></td>
         <td class="small">${esc(r.agenda)}</td>
         <td><span class="sia"><span class="s">S ${r.s}</span><span class="i">I ${r.i}</span><span class="a">A ${r.a}</span></span></td>
@@ -695,18 +734,29 @@
         <div class="grid grid-3">
           ${kpi(tot.a, 'Alpha')}
           ${kpi(list.length ? Math.round(list.reduce((a, r) => a + r.attendance, 0) / list.length) + '%' : '0%', 'Rata-rata Kehadiran')}
-          ${kpi(new Set(list.map((r) => r.reporterId)).size, 'Agen Pelapor')}
+          ${kpi(new Set(list.map((r) => r.reporterId).filter(Boolean)).size, 'Agen Pelapor')}
         </div>
 
         <div class="table-wrap"><table class="table">
           <thead><tr><th>Waktu & Guru</th><th>Materi</th><th>Statistik</th><th>Jurnal Kelas</th></tr></thead>
           <tbody>${rows || '<tr><td colspan="4"><div class="empty">Belum ada jurnal untuk kelas ini.</div></td></tr>'}</tbody>
         </table></div>
+        <div class="spread">
+          <div class="small muted">Menampilkan ${list.length ? mulai + 1 : 0}–${Math.min(mulai + JurState.per, list.length)} dari ${list.length} jurnal</div>
+          <div class="row">
+            <button class="btn btn-sm" data-jpage="prev" ${JurState.page <= 1 ? 'disabled' : ''}>‹</button>
+            <span class="small muted mono">${JurState.page} / ${pages}</span>
+            <button class="btn btn-sm" data-jpage="next" ${JurState.page >= pages ? 'disabled' : ''}>›</button>
+          </div>
+        </div>
       </div>`;
     },
     mount(state) {
       const app = document.getElementById('view');
-      app.querySelector('#jur-class').addEventListener('change', (e) => { JurState.classId = e.target.value; window.APP.render(); });
+      app.querySelector('#jur-class').addEventListener('change', (e) => { JurState.classId = e.target.value; JurState.page = 1; window.APP.render(); });
+      app.querySelectorAll('[data-jpage]').forEach((b) => b.addEventListener('click', () => {
+        JurState.page += b.dataset.jpage === 'next' ? 1 : -1; window.APP.render();
+      }));
       const list = DB().data.reports.filter((r) => (JurState.classId === 'all' || r.classId === JurState.classId));
       const kelas = JurState.classId === 'all' ? null : DB().kelas(JurState.classId);
       app.querySelector('#jur-xlsx').addEventListener('click', () => { window.EX.jurnalExcel({ kelas, reports: list }); window.UI.toast('Jurnal Excel diunduh'); });
@@ -841,8 +891,7 @@
         reader.onload = () => {
           try {
             const parsed = JSON.parse(reader.result);
-            if (!parsed || !Array.isArray(parsed.reports)) throw new Error('format');
-            DB().data = parsed; DB().save();
+            DB().replace(parsed);
             window.UI.toast('Backup dipulihkan'); window.APP.render();
           } catch (err) { window.UI.toast('File backup tidak valid'); }
         };
@@ -919,6 +968,8 @@
         const agenda = app.querySelector('#l-agenda').value.trim();
         const journal = app.querySelector('#l-journal').value.trim();
         if (!agenda) return window.UI.toast('Materi/agenda wajib diisi');
+        /* S/I/A tidak boleh negatif dan dibatasi angka wajar */
+        const hitung = (id) => Math.max(0, Math.min(99, Math.round(Number(app.querySelector(id).value) || 0)));
         DB().add('reports', {
           date: U().iso(new Date()),
           classId: state.user.classId,
@@ -928,9 +979,9 @@
           attendance: +app.querySelector('#l-att').value,
           arrival: app.querySelector('#l-arrival').value || '07:00',
           agenda, journal: journal || '—',
-          s: +app.querySelector('#l-s').value || 0,
-          i: +app.querySelector('#l-i').value || 0,
-          a: +app.querySelector('#l-a').value || 0,
+          s: hitung('#l-s'),
+          i: hitung('#l-i'),
+          a: hitung('#l-a'),
           reporterId: state.user.id,
           createdAt: Date.now()
         });

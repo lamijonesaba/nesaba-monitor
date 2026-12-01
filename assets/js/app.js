@@ -55,6 +55,7 @@
       if (!ok) return { ok: false, msg: 'Kata sandi salah.' };
       localStorage.setItem(SESSION_KEY, u.id);
       this.user = u;
+      clearInterval(APP._clock);
       location.hash = '#/dashboard';
       this.render();
       return { ok: true };
@@ -83,11 +84,21 @@
     },
     render() {
       UI().destroyCharts();
+      if (this.user && !DB().user(this.user.id)) {
+        /* akun dihapus / dataset dipulihkan tanpa user ini */
+        this.user = null;
+        localStorage.removeItem(SESSION_KEY);
+      }
       if (!this.user) return this.renderLogin();
       const { route, params } = this.route();
       const menus = MENUS[this.user.role] || MENUS.ADMIN;
       const allowed = menus.map((m) => m[0]);
-      const active = allowed.includes(route) ? route : 'dashboard';
+      let active = route;
+      if (!allowed.includes(route)) {
+        /* rute tidak dikenal / bukan hak peran ini → rapikan URL ke dashboard */
+        active = 'dashboard';
+        if (location.hash && location.hash !== '#/dashboard') history.replaceState(null, '', '#/dashboard');
+      }
       const view = ROUTES[active] ? ROUTES[active]() : window.VIEWS.Dashboard;
       const html = view.html({ user: this.user, ...params });
       this.renderShell(html, active, menus);

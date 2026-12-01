@@ -189,8 +189,7 @@
           reporterId: reporter ? reporter.id : null,
           createdAt: d.getTime() + s.period
         });
-        // mapel untuk pencarian cepat
-        void subj;
+        void subj; // referensi mapel tersimpan tak diperlukan
       });
     }
     reports.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.period - a.period));
@@ -245,12 +244,26 @@
     return data;
   }
 
+  /* ganti seluruh dataset (dipakai restore backup) */
+  function replace(next) {
+    if (!next || !Array.isArray(next.users) || !Array.isArray(next.reports) || !Array.isArray(next.classes)) {
+      throw new Error('format backup tidak dikenali');
+    }
+    data = next;
+    data.schema = SCHEMA;
+    if (!data.subjects) data.subjects = [];
+    if (!data.schedule) data.schedule = [];
+    if (!data.settings) data.settings = seed().settings;
+    save();
+    return data;
+  }
+
   /* --- helper baca --- */
   const byId = (list, id) => list.find((x) => x.id === id) || null;
 
   const api = {
     get data() { return data; },
-    load, save, reset, seed,
+    load, save, reset, seed, replace,
     user: (id) => byId(data.users, id),
     kelas: (id) => byId(data.classes, id),
     subject: (id) => byId(data.subjects, id),
@@ -272,20 +285,23 @@
       data[collection] = data[collection].filter((x) => x.id !== id);
       save();
     },
-    /* filter laporan berdasarkan preset + kelas + guru */
-    filterReports({ preset = 'semua', start, end, classId = 'all', teacherId = 'all' } = {}) {
+    /* rentang tanggal untuk preset periode */
+    periodBounds(preset = 'semua', start, end) {
       const today = new Date();
       const todayIso = iso(today);
-      let from = null, to = null;
-      if (preset === 'hari') { from = to = todayIso; }
-      else if (preset === 'minggu') {
+      if (preset === 'hari') return { from: todayIso, to: todayIso };
+      if (preset === 'minggu') {
         const dow = today.getDay() === 0 ? 7 : today.getDay();
         const senin = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (dow - 1));
-        from = iso(senin); to = todayIso;
-      } else if (preset === 'bulan') {
-        from = iso(new Date(today.getFullYear(), today.getMonth(), 1)); to = todayIso;
-      } else if (preset === 'custom') { from = start || null; to = end || null; }
-
+        return { from: iso(senin), to: todayIso };
+      }
+      if (preset === 'bulan') return { from: iso(new Date(today.getFullYear(), today.getMonth(), 1)), to: todayIso };
+      if (preset === 'custom') return { from: start || null, to: end || null };
+      return { from: null, to: null };
+    },
+    /* filter laporan berdasarkan preset + kelas + guru */
+    filterReports({ preset = 'semua', start, end, classId = 'all', teacherId = 'all' } = {}) {
+      const { from, to } = api.periodBounds(preset, start, end);
       return data.reports.filter((r) => {
         if (from && r.date < from) return false;
         if (to && r.date > to) return false;
