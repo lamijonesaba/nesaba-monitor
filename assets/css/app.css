@@ -259,6 +259,13 @@ table.table thead th{
   text-transform:uppercase;color:var(--muted-2);border-bottom:1px solid var(--border);
   background:color-mix(in srgb, var(--bg) 60%, var(--card));white-space:nowrap;
 }
+.th-sort{
+  display:inline-flex;align-items:center;gap:5px;background:none;border:0;padding:0;
+  font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;cursor:pointer;
+}
+.th-sort:hover,.th-sort.active{color:var(--p600)}
+html.dark .th-sort:hover,html.dark .th-sort.active{color:var(--p400)}
+.sort-mark{font-size:9px;opacity:.55;letter-spacing:0}
 table.table tbody td{padding:11px 16px;border-bottom:1px solid var(--border-soft);vertical-align:middle}
 table.table tbody tr:last-child td{border-bottom:none}
 table.table tbody tr:hover{background:color-mix(in srgb, var(--bg) 55%, transparent)}

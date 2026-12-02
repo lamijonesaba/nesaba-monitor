@@ -41,6 +41,7 @@
         document.documentElement.classList.add('dark');
       }
       DB().load();
+      DB().ensureAdmin(); // dataset tanpa ADMIN tidak boleh mengunci aplikasi
       const sid = localStorage.getItem(SESSION_KEY);
       this.user = sid ? DB().user(sid) : null;
       if (this.user && !this.user) this.user = null;

@@ -160,7 +160,7 @@
   /* ============================================================
      PENGGUNA
      ============================================================ */
-  const UserState = { role: 'all', q: '', page: 1, per: 10 };
+  const UserState = { role: 'all', q: '', page: 1, per: 10, sort: 'name', dir: 'asc' };
 
   const Users = {
     html(state) {
@@ -169,6 +169,13 @@
       const q = UserState.q.toLowerCase();
       let list = all.filter((u) => (UserState.role === 'all' || u.role === UserState.role) &&
         (!q || [u.name, u.email, u.code || '', u.nip || ''].join(' ').toLowerCase().includes(q)));
+      const nilai = {
+        name: (u) => u.name.toLowerCase(),
+        role: (u) => u.role,
+        kelas: (u) => (u.role === 'SISWA' ? (DB().kelas(u.classId) || {}).name || '' : (u.code || '')).toLowerCase()
+      }[UserState.sort];
+      const arah = UserState.dir === 'asc' ? 1 : -1;
+      list = list.slice().sort((a, b) => String(nilai(a)).localeCompare(String(nilai(b))) * arah);
       const total = list.length;
       const pages = Math.max(1, Math.ceil(total / UserState.per));
       if (UserState.page > pages) UserState.page = pages;
@@ -219,7 +226,7 @@
 
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th>Pengguna</th><th>Role</th><th>Kelas / Kode</th><th style="text-align:right">Aksi</th></tr></thead>
+            <thead><tr>${Users.th('name', 'Pengguna')}${Users.th('role', 'Role')}${Users.th('kelas', 'Kelas / Kode')}<th style="text-align:right">Aksi</th></tr></thead>
             <tbody>${rows || '<tr><td colspan="4"><div class="empty">Tidak ada pengguna yang cocok.</div></td></tr>'}</tbody>
           </table>
         </div>
@@ -234,10 +241,21 @@
         </div>
       </div>`;
     },
+    th(key, label) {
+      const aktif = UserState.sort === key;
+      const tanda = aktif ? (UserState.dir === 'asc' ? '▲' : '▼') : '↕';
+      return `<th><button class="th-sort ${aktif ? 'active' : ''}" data-usort="${key}">${label}<span class="sort-mark">${tanda}</span></button></th>`;
+    },
     mount(state) {
       if (state.user.role !== 'ADMIN') return;
       const app = document.getElementById('view');
       app.querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', () => { UserState.role = b.dataset.role; UserState.page = 1; window.APP.render(); }));
+      app.querySelectorAll('[data-usort]').forEach((b) => b.addEventListener('click', () => {
+        const k = b.dataset.usort;
+        if (UserState.sort === k) UserState.dir = UserState.dir === 'asc' ? 'desc' : 'asc';
+        else { UserState.sort = k; UserState.dir = 'asc'; }
+        UserState.page = 1; window.APP.render();
+      }));
       const q = app.querySelector('#q-user');
       let typing = null;
       q.addEventListener('input', () => {
@@ -533,7 +551,7 @@
   /* ============================================================
      LAPORAN
      ============================================================ */
-  const RepState = { preset: 'semua', classId: 'all', teacherId: 'all', start: '', end: '', page: 1, per: 10 };
+  const RepState = { preset: 'semua', classId: 'all', teacherId: 'all', start: '', end: '', page: 1, per: 10, q: '', sort: 'date', dir: 'desc' };
 
   const Reports = {
     reportsFor(state) {
@@ -553,8 +571,33 @@
       }
       return DB().filterReports(RepState);
     },
+    /* cari di kolom teks + urutkan sesuai header yang diklik */
+    olah(list) {
+      let out = list;
+      const q = RepState.q.trim().toLowerCase();
+      if (q) {
+        out = out.filter((r) => [
+          U().fmtTanggal(r.date), kelasName(r.classId), mapelName(r.subjectId),
+          guruName(r.teacherId), siswaName(r.reporterId), r.agenda, r.journal,
+          String(r.attendance), r.arrival
+        ].join(' ').toLowerCase().includes(q));
+      }
+      const banding = {
+        date: (a, b) => a.date.localeCompare(b.date) || a.period - b.period,
+        class: (a, b) => kelasName(a.classId).localeCompare(kelasName(b.classId)),
+        subject: (a, b) => mapelName(a.subjectId).localeCompare(mapelName(b.subjectId)),
+        teacher: (a, b) => guruName(a.teacherId).localeCompare(guruName(b.teacherId)),
+        attendance: (a, b) => a.attendance - b.attendance,
+        sia: (a, b) => (a.s + a.i + a.a) - (b.s + b.i + b.a)
+      }[RepState.sort];
+      if (banding) {
+        const arah = RepState.dir === 'asc' ? 1 : -1;
+        out = out.slice().sort((a, b) => banding(a, b) * arah);
+      }
+      return out;
+    },
     html(state) {
-      const list = this.reportsFor(state);
+      const list = this.olah(this.reportsFor(state));
       const pages = Math.max(1, Math.ceil(list.length / RepState.per));
       if (RepState.page > pages) RepState.page = pages;
       const slice = list.slice((RepState.page - 1) * RepState.per, RepState.page * RepState.per);
@@ -586,6 +629,11 @@
             <button class="btn btn-sm" id="apply-filter">Terapkan</button>
             <span class="small muted">${list.length} laporan</span>
           </div>
+          <div class="row" style="margin-top:12px">
+            <input class="input" id="q-rep" placeholder="Cari materi, guru, kelas, siswa, catatan..." value="${esc(RepState.q)}" style="max-width:420px">
+            ${RepState.q ? `<button class="btn btn-sm" id="q-clear">${icon('x')} Bersihkan</button>` : ''}
+            <span class="tiny muted">Klik judul kolom untuk mengurutkan.</span>
+          </div>
         </div>
 
         <div class="grid grid-3">
@@ -597,7 +645,7 @@
         <div class="tiny muted">Keterangan: <b>S</b> = Sakit · <b>I</b> = Izin · <b>A</b> = Alpha</div>
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th>Waktu & Kelas</th><th>Mapel & Guru</th><th>Status & Jam</th><th>Materi</th><th>S/I/A</th>${state.user.role === 'ADMIN' ? '<th style="text-align:right">Aksi</th>' : ''}</tr></thead>
+            <thead><tr>${this.th('date', 'Waktu & Kelas')}${this.th('subject', 'Mapel & Guru')}${this.th('attendance', 'Status & Jam')}<th>Materi</th>${this.th('sia', 'S/I/A')}${state.user.role === 'ADMIN' ? '<th style="text-align:right">Aksi</th>' : ''}</tr></thead>
             <tbody>${slice.map((r) => reportRow(r, state.user.role)).join('') || '<tr><td colspan="6"><div class="empty">Belum ada laporan pada filter ini.</div></td></tr>'}</tbody>
           </table>
         </div>
@@ -615,9 +663,14 @@
         </div>
       </div>`;
     },
+    th(key, label) {
+      const aktif = RepState.sort === key;
+      const tanda = aktif ? (RepState.dir === 'asc' ? '▲' : '▼') : '↕';
+      return `<th><button class="th-sort ${aktif ? 'active' : ''}" data-rsort="${key}">${label}<span class="sort-mark">${tanda}</span></button></th>`;
+    },
     mount(state) {
       const app = document.getElementById('view');
-      const list = this.reportsFor(state);
+      const list = this.olah(this.reportsFor(state));
 
       /* chart 1: distribusi kehadiran */
       const penuh = list.filter((r) => r.attendance >= 100).length;
@@ -654,6 +707,28 @@
       /* filter */
       app.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
         RepState.preset = b.dataset.preset; RepState.page = 1; window.APP.render();
+      }));
+
+      const cari = app.querySelector('#q-rep');
+      if (cari) {
+        let tmr = null;
+        cari.addEventListener('input', () => {
+          RepState.q = cari.value; RepState.page = 1; Reports._refocus = true;
+          clearTimeout(tmr); tmr = setTimeout(() => window.APP.render(), 180);
+        });
+        if (Reports._refocus) {
+          Reports._refocus = false;
+          cari.focus();
+          try { cari.setSelectionRange(cari.value.length, cari.value.length); } catch (e) {}
+        }
+      }
+      const bersih = app.querySelector('#q-clear');
+      if (bersih) bersih.addEventListener('click', () => { RepState.q = ''; RepState.page = 1; window.APP.render(); });
+      app.querySelectorAll('[data-rsort]').forEach((b) => b.addEventListener('click', () => {
+        const k = b.dataset.rsort;
+        if (RepState.sort === k) RepState.dir = RepState.dir === 'asc' ? 'desc' : 'asc';
+        else { RepState.sort = k; RepState.dir = k === 'date' ? 'desc' : 'asc'; }
+        RepState.page = 1; window.APP.render();
       }));
       const fc = app.querySelector('#f-class');
       if (fc) fc.addEventListener('change', (e) => { RepState.classId = e.target.value; RepState.page = 1; window.APP.render(); });
@@ -891,8 +966,12 @@
         reader.onload = () => {
           try {
             const parsed = JSON.parse(reader.result);
-            DB().replace(parsed);
-            window.UI.toast('Backup dipulihkan'); window.APP.render();
+            const aktif = window.APP.user;
+            const adaAdmin = (parsed.users || []).some((u) => u.role === 'ADMIN');
+            DB().replace(parsed, aktif && aktif.role === 'ADMIN' ? aktif : null);
+            if (aktif) window.APP.user = DB().user(aktif.id) || window.APP.user;
+            window.UI.toast(adaAdmin ? 'Backup dipulihkan' : 'Backup dipulihkan · akun admin dipulihkan otomatis');
+            window.APP.render();
           } catch (err) { window.UI.toast('File backup tidak valid'); }
         };
         reader.readAsText(f);

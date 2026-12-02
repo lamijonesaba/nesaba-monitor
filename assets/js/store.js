@@ -223,6 +223,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && parsed.schema === SCHEMA && Array.isArray(parsed.reports)) {
           data = parsed;
+          ensureAdmin();
           return data;
         }
       }
@@ -244,8 +245,23 @@
     return data;
   }
 
+  /* pastikan dataset selalu punya minimal satu ADMIN agar tidak terkunci */
+  const ADMIN_DARURAT = {
+    id: 'u-admin', name: 'Administrator', email: 'admin@demo.sch.id', role: 'ADMIN',
+    code: 'ADM', password: '123', classId: null, nip: '-'
+  };
+  function ensureAdmin(preferred) {
+    if (!data || !Array.isArray(data.users)) return null;
+    if (data.users.some((u) => u.role === 'ADMIN')) return null;
+    const admin = Object.assign({}, preferred && preferred.role === 'ADMIN' ? preferred : ADMIN_DARURAT);
+    if (data.users.some((u) => u.id === admin.id)) admin.id = 'u-admin-' + Date.now().toString(36);
+    data.users.unshift(admin);
+    save();
+    return admin;
+  }
+
   /* ganti seluruh dataset (dipakai restore backup) */
-  function replace(next) {
+  function replace(next, preferredAdmin) {
     if (!next || !Array.isArray(next.users) || !Array.isArray(next.reports) || !Array.isArray(next.classes)) {
       throw new Error('format backup tidak dikenali');
     }
@@ -254,6 +270,7 @@
     if (!data.subjects) data.subjects = [];
     if (!data.schedule) data.schedule = [];
     if (!data.settings) data.settings = seed().settings;
+    ensureAdmin(preferredAdmin); // pertahankan admin yang sedang dipakai bila backup tidak punya ADMIN
     save();
     return data;
   }
@@ -263,7 +280,7 @@
 
   const api = {
     get data() { return data; },
-    load, save, reset, seed, replace,
+    load, save, reset, seed, replace, ensureAdmin,
     user: (id) => byId(data.users, id),
     kelas: (id) => byId(data.classes, id),
     subject: (id) => byId(data.subjects, id),
